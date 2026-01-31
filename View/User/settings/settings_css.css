@@ -1,0 +1,183 @@
+/* General Styles */
+:root {
+   --font-family: 'Georgia', serif;
+   --background-color: #f9f9f9;
+   --container-bg: #fff;
+   --primary-color: #006633;
+   --secondary-color: #FFCC33;
+   --primary-hover: #004d26;
+   --border-color: #ccc;
+   --text-color-dark: #333;
+   --text-color-light: white;
+   --button-padding: 14px 22px;
+   --border-radius: 8px;
+   --box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+   --header-bg: linear-gradient(90deg, #006633, #004d26);
+}
+
+body {
+   font-family: var(--font-family);
+   margin: 0;
+   padding: 0;
+   background-color: var(--background-color);
+   line-height: 1.6;
+   color: var(--text-color-dark);
+}
+
+header {
+   background: var(--header-bg);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   padding: 1px 0px;
+   color: var(--text-color-light);
+   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+}
+.logo{
+   width: 80px;
+   height:auto;
+}
+
+header  {
+   width: 90px;
+   margin-right: 15px;
+}
+
+header h1 {
+   font-size: 28px;
+   font-weight: bold;
+   margin: 0;
+}
+
+/* Container Styles */
+.container {
+   max-width: 900px;
+   margin: 20px auto;
+   padding: 20px;
+   background-color: var(--container-bg);
+   border-radius: var(--border-radius);
+   box-shadow: var(--box-shadow);
+}
+
+/* Profile Section */
+.profile-section {
+   text-align: center;
+   margin-bottom: 30px;
+}
+
+.profile-picture {
+   width: 160px;
+   height: 160px;
+   border-radius: 50%;
+   object-fit: cover;
+   border: 3px solid var(--primary-color);
+   margin-bottom: 15px;
+}
+
+.user-info h2 {
+   color: var(--primary-color);
+   font-size: 24px;
+   margin: 10px 0;
+}
+
+.user-info p {
+   color: var(--text-color-dark);
+   font-size: 16px;
+}
+
+/* Button Styles */
+button,
+.upload-form button {
+   padding: var(--button-padding);
+   background-color: var(--primary-color);
+   color: var(--text-color-light);
+   border: none;
+   border-radius: var(--border-radius);
+   cursor: pointer;
+   font-size: 16px;
+   transition: background-color 0.3s ease, transform 0.2s ease;
+}
+
+button:hover,
+.upload-form button:hover {
+   background-color: var(--primary-hover);
+   transform: scale(1.05);
+}
+
+/* Active State for Buttons */
+button:active,
+.upload-form button:active {
+   transform: scale(0.95);
+}
+
+/* Form Styles */
+.upload-form input[type="file"],
+.upload-form input[type="text"],
+.upload-form input[type="password"] {
+   width: 100%;
+   padding: 12px;
+   border: 1px solid var(--border-color);
+   border-radius: var(--border-radius);
+   margin-bottom: 15px;
+   font-size: 14px;
+}
+
+.upload-form input:focus {
+   border-color: var(--primary-color);
+   outline: none;
+}
+
+/* Modal Styles */
+.modal {
+   display: none;
+   position: fixed;
+   z-index: 1000;
+   left: 0;
+   top: 0;
+   width: 100%;
+   height: 100%;
+   background-color: rgba(0, 0, 0, 0.5);
+   overflow-y: auto;
+}
+
+.modal-content {
+   background-color: var(--container-bg);
+   margin: 10% auto;
+   padding: 20px;
+   border-radius: var(--border-radius);
+   width: 80%;
+   max-width: 500px;
+   box-shadow: var(--box-shadow);
+}
+
+.close {
+   color: var(--primary-color);
+   font-size: 28px;
+   font-weight: bold;
+   position: absolute;
+   top: 15px;
+   right: 20px;
+   cursor: pointer;
+}
+
+.close:hover {
+   color: var(--primary-hover);
+}
+
+/* Back Button */
+.back-button button {
+   background-color: var(--secondary-color);
+   color: var(--primary-color);
+   font-weight: bold;
+}
+
+.back-button button:hover {
+   background-color: #ffd966;
+}
+
+/* Responsiveness */
+@media (max-width: 768px) {
+   .container {
+       padding: 15px;
+   }
+}
