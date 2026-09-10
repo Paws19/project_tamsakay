@@ -1,10 +1,10 @@
 <?php
-session_start(); // Start session
+session_start();
 include $_SERVER['DOCUMENT_ROOT'] . '/Tamsakay/db.php';
 
-// Ensure driver ID is set in session
+// Ensure driver is logged in
 if (!isset($_SESSION['driver_logged_in']) || $_SESSION['driver_logged_in'] !== true) {
-    header("Location: login.php"); // Redirect to login page
+    header("Location: login.php");
     exit();
 }
 
@@ -26,22 +26,18 @@ if ($stmt = $db->prepare($retrieve_firstname)) {
     if ($row) {
         $driver_first_name = $row['driver_first_name'];
     } else {
-        echo '<div class="alert alert-danger" role="alert">Driver not found.</div>';
+        echo '<div class="alert alert-danger">Driver not found.</div>';
         exit();
     }
 } else {
-    echo '<div class="alert alert-danger" role="alert">Error retrieving driver first name.</div>';
+    echo '<div class="alert alert-danger">Error retrieving driver first name.</div>';
     exit();
 }
 
-// Include your database connection file first
-include $_SERVER['DOCUMENT_ROOT'] . '/Tamsakay/db.php';
-
+// Handle status update
 if (isset($_POST['status'])) {
     $status = $_POST['status'];
-
-    // You need to know the current driver_id; this should be set from the session or passed via POST
-    $driver_id = $_SESSION['driver_id'] ?? $_POST['driver_id'] ?? null;
+    $driver_id = $_SESSION['driver_id'] ?? null;
 
     if ($driver_id === null) {
         echo json_encode(["success" => false, "message" => "Driver ID is missing."]);
@@ -57,350 +53,286 @@ if (isset($_POST['status'])) {
     ";
 
     if ($stmt = $db->prepare($insert_query)) {
-        $stmt->bind_param("is", $driver_id, $status); // i = int (driver_id), s = string (status)
+        $stmt->bind_param("is", $driver_id, $status);
 
         if ($stmt->execute()) {
-           echo '<script language="javascript">
-           alert("Status updated successfully!
-                 status: + ' . $status . ' + ");
-           window.location="driver_dashboard.php";
-          </script>';
-          
-        // echo json_encode(["success" => true, "message" => "Status updated successfully!", "status" => $status]);
+            echo '<script>
+                alert("Status updated successfully!\\nStatus: ' . addslashes($status) . '");
+                window.location="driver_dashboard.php";
+            </script>';
         } else {
             echo json_encode(["success" => false, "message" => "Error updating status: " . $stmt->error]);
         }
-
         $stmt->close();
     } else {
         echo json_encode(["success" => false, "message" => "Failed to prepare statement."]);
     }
-} else {
-   // echo json_encode(["success" => false, "message" => "Status parameter is missing."]);
 }
 
+// Query to count passengers per location
+$SELECT = "SELECT location, COUNT(*) as total_passenger 
+           FROM passenger_logs_hed_tbl 
+           WHERE location IN ('HED', 'BED', 'MAINGATE', 'WALTERMART') 
+           GROUP BY location";
+
+$execute = mysqli_query($db, $SELECT);
+
+$passengerCounts = [
+    'HED' => 0, 
+    'BED' => 0, 
+    'MAINGATE' => 0, 
+    'WALTERMART' => 0
+];
+
+while ($row = mysqli_fetch_assoc($execute)) {
+    $location = $row['location'];
+    $passengerCounts[$location] = $row['total_passenger'];
+}
 ?>
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tamsakay | Driver Dashboard</title>
+    <link rel="icon" type="image/x-icon" href="/Tamsakay/Tamsakay Logo.png">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        
+        .btn-action {
+            transition: all 0.25s ease;
+        }
+        
+        .btn-action:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.15);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased min-h-screen">
 
-<!DOCTYPE html> 
-<html lang="en"> 
-<head> 
-  <title>Driver Dashboard</title> 
-  <meta charset="utf-8"> 
-  <meta name="viewport" content="width=device-width, initial-scale=1"> 
-  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css"> 
-  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script> 
-  <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/js/bootstrap.min.js"></script> 
-  <style>
-  body {
-    font-family: 'Arial', sans-serif;
-    background-color:#F6E96B;
-    color: #2c3e50;
-    font-size: 18px;
-  }
+    <!-- ===== NAVBAR ===== -->
+    <nav class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                
+                <!-- Logo -->
+                <div class="flex items-center gap-3">
+                    <img src="/Tamsakay/Tamsakay Logo.png" alt="Tamsakay" class="h-10 w-10 object-contain">
+                    <span class="text-xl font-bold text-emerald-800 tracking-tight">Tamsakay</span>
+                </div>
 
-  .navbar-inverse {
-    background-color: #2c3e50;
-    border: none;
-  }
+                <!-- Desktop Links -->
+                <div class="hidden md:flex items-center gap-6">
+                    <a href="driver_dashboard.php" class="text-sm font-medium text-emerald-700">Dashboard</a>
+                    <a href="/Tamsakay/View/Driver/settings_driver/setting_driver.php" class="text-sm font-medium text-gray-600 hover:text-emerald-700">Settings</a>
+                    <a href="logout.php" class="text-sm font-medium text-red-600 hover:text-red-700">Logout</a>
+                </div>
 
-  .status-display {
-    font-size: 24px;
-    font-weight: bold;
-    margin-bottom: 20px;
-  }
+                <!-- Mobile Menu Button -->
+                <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+            </div>
 
-  .navbar-inverse .navbar-brand,
-  .navbar-inverse .navbar-nav > li > a {
-    color: #ecf0f1;
-    font-size: 20px;
-  }
+            <!-- Mobile Menu -->
+            <div id="mobile-menu" class="hidden md:hidden pb-4">
+                <div class="flex flex-col gap-2 pt-2">
+                    <a href="driver_dashboard.php" class="px-3 py-2 rounded-lg text-sm font-medium text-emerald-700 bg-emerald-50">Dashboard</a>
+                    <a href="/Tamsakay/View/Driver/settings_driver/setting_driver.php" class="px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Settings</a>
+                    <a href="logout.php" class="px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50">Logout</a>
+                </div>
+            </div>
+        </div>
+    </nav>
 
-  .sidenav {
-    background-color: #fff;
-    height: 100%;
-    padding-top: 20px;
-    border-right: 1px solid #ddd;
-  }
+    <!-- ===== MAIN CONTENT ===== -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
 
-  .sidenav h2 {
-    font-size: 24px;
-    font-weight: bold;
-    text-align: center;
-    margin-bottom: 30px;
-  }
+        <!-- Welcome -->
+        <div class="mb-10">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900">
+                Hi, <span class="text-emerald-700"><?php echo htmlspecialchars($driver_first_name); ?></span>! 😊
+            </h1>
+            <p class="mt-2 text-gray-600 text-lg">Manage your shuttle status and drop-offs</p>
+        </div>
 
-  .sidenav .nav-pills > li > a {
-    font-size: 18px;
-    color: #2c3e50;
-  }
+        <!-- ===== PASSENGER COUNTS ===== -->
+        <div class="mb-12">
+            <h2 class="text-xl font-bold text-gray-900 mb-5">Waiting Passengers</h2>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                
+                <!-- HED -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 text-center hover:shadow-md transition">
+                    <div class="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <span class="font-bold text-lg">H</span>
+                    </div>
+                    <h3 class="text-lg font-semibold text-gray-900">HED</h3>
+                    <p id="hed-count" class="text-3xl font-extrabold text-emerald-700 mt-2">
+                        <?php echo $passengerCounts['HED']; ?>
+                    </p>
+                    <p class="text-sm text-gray-500 mt-1">students waiting</p>
+                    <button onclick="dropOff('HED')" 
+                            class="btn-action mt-5 w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl">
+                        Drop Off
+                    </button>
+                </div>
 
-  .sidenav .nav-pills > li.active > a {
-    background-color: #2ecc71;
-    color: white;
-  }
+                <!-- BED -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 text-center hover:shadow-md transition">
+                    <div class="w-12 h-12 bg-cyan-100 text-cyan-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <span class="font-bold text-lg">B</span>
+                    </div>
+                    <h3 class="text-lg font-semibold text-gray-900">BED</h3>
+                    <p id="bed-count" class="text-3xl font-extrabold text-cyan-700 mt-2">
+                        <?php echo $passengerCounts['BED']; ?>
+                    </p>
+                    <p class="text-sm text-gray-500 mt-1">students waiting</p>
+                    <button onclick="dropOff('BED')" 
+                            class="btn-action mt-5 w-full py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold rounded-xl">
+                        Drop Off
+                    </button>
+                </div>
 
-  .well {
-    background-color: #ffffff;
-    border-radius: 10px;
-    padding: 30px;
-    border: 1px solid #ddd;
-    margin-bottom: 25px;
-    text-align: center;
-  }
+                <!-- MAIN GATE -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 text-center hover:shadow-md transition">
+                    <div class="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <span class="font-bold text-lg">G</span>
+                    </div>
+                    <h3 class="text-lg font-semibold text-gray-900">Main Gate</h3>
+                    <p id="maingate-count" class="text-3xl font-extrabold text-amber-700 mt-2">
+                        <?php echo $passengerCounts['MAINGATE']; ?>
+                    </p>
+                    <p class="text-sm text-gray-500 mt-1">students waiting</p>
+                    <button onclick="dropOff('MAINGATE')" 
+                            class="btn-action mt-5 w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-xl">
+                        Drop Off
+                    </button>
+                </div>
 
-  .well h2 {
-    font-size: 24px;
-    margin-bottom: 15px;
-    font-weight: bold;
-  }
+                <!-- WALTERMART -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 text-center hover:shadow-md transition">
+                    <div class="w-12 h-12 bg-lime-100 text-lime-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <span class="font-bold text-lg">W</span>
+                    </div>
+                    <h3 class="text-lg font-semibold text-gray-900">Walter Mart</h3>
+                    <p id="walter-count" class="text-3xl font-extrabold text-lime-700 mt-2">
+                        <?php echo $passengerCounts['WALTERMART']; ?>
+                    </p>
+                    <p class="text-sm text-gray-500 mt-1">students waiting</p>
+                    <button onclick="dropOff('WALTERMART')" 
+                            class="btn-action mt-5 w-full py-2.5 bg-lime-600 hover:bg-lime-700 text-white font-semibold rounded-xl">
+                        Drop Off
+                    </button>
+                </div>
 
-  .btn-info {
-    background: linear-gradient(to right, #27ae60, #2ecc71);
-    border: none;
-    border-radius: 25px;
-    padding: 12px 28px;
-    font-size: 18px;
-    color: white;
-    font-weight: bold;
-    transition: 0.3s ease-in-out;
-  }
+            </div>
+        </div>
 
-  .btn-info:hover {
-    background: linear-gradient(to right, #2ecc71, #27ae60);
-    transform: scale(1.05);
-  }
+        <!-- ===== STATUS SECTION ===== -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+            <h2 class="text-xl font-bold text-gray-900 mb-2">Update Your Status</h2>
+            <p class="text-gray-600 mb-6">Let students know where you are</p>
 
-  .status-btn {
-    padding: 14px 30px;
-    margin: 10px;
-    font-size: 18px;
-    font-weight: bold;
-    color: white;
-    border: none;
-    border-radius: 30px;
-    cursor: pointer;
-    transition: 0.3s ease;
-  }
+            <form method="POST">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    
+                    <button type="submit" name="status" value="On Break" 
+                            class="btn-action py-4 px-6 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-xl">
+                        On Break
+                    </button>
 
-  .on-break {
-    background: linear-gradient(to right, #f39c12, #f1c40f);
-  }
+                    <button type="submit" name="status" value="On the Way HED" 
+                            class="btn-action py-4 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl">
+                        On the Way → HED
+                    </button>
 
-  .on-the-way {
-    background: linear-gradient(to right, #27ae60, #2ecc71);
-  }
+                    <button type="submit" name="status" value="On the Way MAINGATE" 
+                            class="btn-action py-4 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl">
+                        On the Way → Main Gate
+                    </button>
 
-  .not-available {
-    background: linear-gradient(to right, #e74c3c, #e67e22);
-  }
+                    <button type="submit" name="status" value="On the Way WALTERMART" 
+                            class="btn-action py-4 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl">
+                        On the Way → Walter Mart
+                    </button>
 
-  .status-btn:hover {
-    opacity: 0.9;
-    transform: scale(1.03);
-  }
+                    <button type="submit" name="status" value="Not Available" 
+                            class="btn-action py-4 px-6 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-xl">
+                        Not Available
+                    </button>
+                </div>
+            </form>
 
-  h1 {
-    text-align: center;
-    font-size: 28px;
-    font-weight: bold;
-    margin-top: 20px;
-  }
+            <div class="mt-8 p-4 bg-gray-50 rounded-xl text-center">
+                <p class="text-sm text-gray-500">Current Status</p>
+                <p id="current-status" class="text-xl font-bold text-emerald-700 mt-1">
+                    <?php echo isset($status) ? htmlspecialchars($status) : "None"; ?>
+                </p>
+            </div>
+        </div>
 
-  #status-display {
-    text-align: center;
-    margin-top: 15px;
-    font-size: 20px;
-    color: #34495e;
-  }
+    </main>
 
-  @media screen and (max-width: 767px) {
-    h1 {
-    font-size: 46px;
-    color:rgb(238, 252, 244);
-    margin-top: 20px;
-  }
+    <!-- ===== FOOTER ===== -->
+    <footer class="bg-emerald-900 text-white mt-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <p class="text-center text-sm font-medium">
+                &copy; 2024 Tamsakay. All rights reserved.
+            </p>
+        </div>
+    </footer>
 
-  .row.content {
-    height: auto;
-  }
+    <!-- ===== SCRIPTS ===== -->
+    <script>
+        // Mobile menu toggle
+        const mobileBtn = document.getElementById('mobile-menu-btn');
+        const mobileMenu = document.getElementById('mobile-menu');
+        mobileBtn.addEventListener('click', () => {
+            mobileMenu.classList.toggle('hidden');
+        });
 
-  .well {
-    margin-top: 10px;
-  }
+        // Drop Off function
+        function dropOff(location) {
+            $.ajax({
+                type: "POST",
+                url: "drop_off.php",
+                data: { location: location },
+                dataType: "json",
+                success: function(response) {
+                    console.log(response);
+                    if (response.success) {
+                        // Update the correct count element
+                        let countId = location.toLowerCase() + '-count';
+                        if (location === 'WALTERMART') {
+                            countId = 'walter-count';
+                        }
+                        document.getElementById(countId).innerText = "0";
+                        alert(response.message);
+                    } else {
+                        alert("Error: " + response.message);
+                    }
+                },
+                error: function(jqXHR, textStatus, errorThrown) {
+                    console.log("AJAX error:", textStatus, errorThrown);
+                    alert("Failed to update drop-off. Please try again.");
+                }
+            });
+        }
+    </script>
 
-  #status-display {
-    font-size: 22px;
-    font-weight: bold;
-    text-align: center;
-    margin: 20px 0;
-    color:rgb(230, 248, 238);
-  }
-
-  #current-status {
-    font-size: 24px;
-    font-weight: bold;
-    text-align: center;
-    margin: 20px 0;
-    color:rgb(221, 236, 13);
-  }
-
-  #bed-count, #maingate-count, #hed-count {
-    font-size: 26px;
-    margin-top: 10px;
-    color: rgb(0, 0, 0);
-  }
-}
-
-</style>
-
-
-</head> 
-<body> 
-  <nav class="navbar navbar-inverse visible-xs"> 
-    <div class="container-fluid"> 
-      <div class="navbar-header"> 
-        <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#myNavbar"> 
-          <span class="icon-bar"></span> 
-          <span class="icon-bar"></span> 
-          <span class="icon-bar"></span>                         
-        </button> 
-        <a class="navbar-brand" href="#">Tamsakay</a> 
-      </div> 
-      <div class="collapse navbar-collapse" id="myNavbar"> 
-        <ul class="nav navbar-nav"> 
-          <li class="active"><a href="#">Dashboard</a></li> 
-          <li><a href="/Tamsakay/View/Driver/settings_driver/setting_driver.php">Settings</a></li> 
-          <li><a href="logout.php">Logout</a></li> 
-        </ul> 
-      </div> 
-    </div> 
-  </nav> 
-
-  <div class="container-fluid"> 
-    <div class="row content"> 
-      <div class="col-sm-3 sidenav hidden-xs"> 
-        <h2>Logo</h2> 
-        <ul class="nav nav-pills nav-stacked"> 
-          <li class="active"><a href="#section1">Dashboard</a></li> 
-          <li><a href="/Tamsakay/View/Driver/settings_driver/setting_driver.php">Settings</a></li> 
-        </ul><br> 
-      </div> 
-
-      <?php 
-
-include $_SERVER['DOCUMENT_ROOT'] . '/Tamsakay/db.php'; 
-
-
-
-// Query to count passengers per location 
-
-$SELECT = "SELECT location, COUNT(*) as total_passenger 
-
-           FROM passenger_logs_hed_tbl 
-
-           WHERE location IN ('HED', 'BED', 'MAINGATE' , 'WALTERMART') 
-
-           GROUP BY location"; 
-
-
-
-$execute = mysqli_query($db, $SELECT); 
-
-
-
-// Initialize location counts 
-
-$passengerCounts = ['HED' => 0, 'BED' => 0, 'MAINGATE' => 0 , 'WALTERMART' => 0]; 
-
-
-
-// Fetch results and populate the counts 
-
-while ($row = mysqli_fetch_assoc($execute)) { 
-
-    $location = $row['location']; 
-
-    $passengerCounts[$location] = $row['total_passenger']; 
-
-} 
-
-?> 
-
-      <div class="col-sm-9" > 
-        <div class="well" style="background-color: #27ae60;"> 
-          <h2 >HED</h2> 
-          <button class="btn btn-info" onclick="dropOff('HED')">Drop Off</button> 
-          <p id="hed-count"><?php echo $passengerCounts['HED']; ?> students</p> 
-        </div> 
-
-        <div class="row"> 
-          <div class="col-sm-3"> 
-            <div class="well" style="background-color:rgb(22, 197, 209);"> 
-              <h2>BED</h2> 
-              <button class="btn btn-info" onclick="dropOff('BED')">Drop Off</button> 
-              <p id="bed-count"><?php echo $passengerCounts['BED']; ?> students</p>  
-            </div> 
-          </div> 
-
-          <div class="col-sm-3"> 
-            <div class="well" style="background-color:rgb(247, 244, 206);"> 
-              <h2>MAIN GATE</h2> 
-              <button class="btn btn-info" onclick="dropOff('MAINGATE')">Drop Off</button> 
-              <p id="maingate-count"><?php echo $passengerCounts['MAINGATE']; ?> students</p>  
-            </div> 
-          </div> 
-        </div> 
-
-        <div class="col-sm-3"> 
-            <div class="well" style="background-color:rgb(182, 211, 21);"> 
-              <h2>WALTER MART</h2> 
-              <button class="btn btn-info" onclick="dropOff('WALTERMART')">Drop Off</button> 
-              <p id="walter-count"><?php echo $passengerCounts['WALTERMART']; ?> students</p>  
-            </div> 
-          </div> 
-        </div> 
-      </div>
-
-      <script> 
-        function dropOff(location) { 
-          $.ajax({ 
-              type: "POST", 
-              url: "drop_off.php", 
-              data: { location: location }, 
-              dataType: "json", // Ensure the response is parsed as JSON 
-              success: function(response) { 
-                  console.log(response); // Log the response for debugging 
-                  if (response.success) { 
-                      document.getElementById(location.toLowerCase() + '-count').innerText = "0 students"; 
-                      alert(response.message); 
-                  } else { 
-                      alert("Error: " + response.message); 
-                  } 
-              }, 
-              error: function(jqXHR, textStatus, errorThrown) { 
-                  console.log("AJAX error:", textStatus, errorThrown); // Log any AJAX errors 
-                  alert("Failed to update drop-off. Please try again."); 
-              } 
-          }); 
-        } 
-      </script> 
-
-      <h1 style = "color :rgb(37, 114, 38);">Hi, <?php echo $driver_first_name; ?> ! &#128525</h1>
-   
-
-      <form method="POST"> 
-        <center> 
-          <button type="submit" name="status" value="On Break" class="status-btn on-break">On Break</button> 
-          <button type="submit" name="status" value="On the Way HED" class="status-btn on-the-way">On the Way <strong>HED</strong></button> 
-          <button type="submit" name="status" value="On the Way MAINGATE" class="status-btn on-the-way">On the Way  <strong>MAINGATE</strong></button>
-          <button type="submit" name="status" value="On the Way WALTERMART" class="status-btn on-the-way">On the Way  <strong>WALTERMART</strong></button>  
-          <button type="submit" name="status" value="Not Available" class="status-btn not-available">Not Available</button> 
-        </center> 
-      </form> 
-
-<p id="status-display" style="color:#2c3e50">Current Status: <strong><span id="current-status" style="color:#387F39"><?php echo isset($status) ? $status : "None"; ?></span></strong></p> 
-    </div> 
-  </div> 
-</body> 
+</body>
 </html>

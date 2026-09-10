@@ -1,843 +1,522 @@
 <?php 
-
 session_start(); 
-
 include $_SERVER['DOCUMENT_ROOT'] . '/Tamsakay/db.php'; 
 
- 
-
 // Enable error reporting for debugging 
-
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT); 
 
- 
-
 // Default profile picture URL 
-
 $default_pic_url = "/Tamsakay/View/User/settings/pfp/tamtam.png"; 
-
 $profile_pic_url = $default_pic_url; 
-
-$message = ''; // Variable to hold success/error messages 
-
- 
+$message = ''; 
 
 // Ensure the user is logged in 
-
 if (isset($_SESSION['user_id'])) { 
-
     $user_id = $_SESSION['user_id']; 
 
- 
-
-    // Retrieve user details including profile picture, first name, last name, username, and passenger type 
-
+    // Retrieve user details
     try { 
-
         $stmt = $db->prepare(" 
-
             SELECT ur.first_name, ur.last_name, ur.user_name, ur.passenger_type 
-
             FROM for_user_registration_tbl ur 
-
             WHERE ur.user_id = ? LIMIT 1"); 
-
-         
-
-        $stmt->bind_param("i", $user_id); 
-
-        $stmt->execute(); 
-
-        $stmt->bind_result($first_name, $last_name, $username, $passenger_type); 
-
-     
-
-        if ($stmt->fetch()) { 
-
-            // You now have the user details, excluding the profile picture 
-
-            // Process the user data as needed 
-
         
-
-        } 
-
-         
-
-        $stmt->close(); 
-
-    } catch (Exception $e) { 
-
-        echo "Error retrieving user details: " . $e->getMessage(); 
-
-    } 
-
-     
-
-    // Retrieve the user's current profile picture 
-
-    try { 
-
-        $stmt = $db->prepare("SELECT pic_url FROM profile_pic WHERE user_id = ? LIMIT 1"); 
-
         $stmt->bind_param("i", $user_id); 
-
         $stmt->execute(); 
-
+        $stmt->bind_result($first_name, $last_name, $username, $passenger_type); 
+  
+        if ($stmt->fetch()) { 
+            // User details retrieved
+        } 
+         
+        $stmt->close(); 
+    } catch (Exception $e) { 
+        echo "Error retrieving user details: " . $e->getMessage(); 
+    } 
+     
+    // Retrieve the user's current profile picture 
+    try { 
+        $stmt = $db->prepare("SELECT pic_url FROM profile_pic WHERE user_id = ? LIMIT 1"); 
+        $stmt->bind_param("i", $user_id); 
+        $stmt->execute(); 
         $stmt->bind_result($pic_url); 
 
- 
-
         if ($stmt->fetch() && !empty($pic_url)) { 
-
             $absolute_path = $_SERVER['DOCUMENT_ROOT'] . $pic_url; 
 
- 
-
-            // Check if the profile picture file exists 
-
             if (file_exists($absolute_path)) { 
-
                 $profile_pic_url = htmlspecialchars($pic_url); 
-
             } else { 
-
                 error_log("Profile picture file not found: " . $absolute_path); 
-
             } 
-
         } 
-
         $stmt->close(); 
-
     } catch (Exception $e) { 
-
         echo "Error retrieving profile picture: " . $e->getMessage(); 
-
     } 
 
+    // Handle Profile Picture Upload
     if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_FILES["profile_pic"])) { 
-
-        // Prepare to upload the new image 
-
         $target_dir = "/Tamsakay/View/User/settings/pfp/"; 
-
-        // Generate a unique filename to prevent overwriting 
-
         $target_file = $target_dir . uniqid() . '-' . basename($_FILES["profile_pic"]["name"]); 
-
         $uploadOk = 1; 
-
         $imageFileType = strtolower(pathinfo($target_file, PATHINFO_EXTENSION)); 
-
-     
-
-        // Check if the file is an image 
-
+  
         if ($check = getimagesize($_FILES["profile_pic"]["tmp_name"])) { 
-
             $uploadOk = 1; 
-
         } else { 
-
-            echo "<p>File is not an image.</p>"; 
-
+            $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>File is not an image.</div>";
             $uploadOk = 0; 
-
         } 
-
-     
-
-        // Check file size (limit to 2MB) 
-
+  
         if ($_FILES["profile_pic"]["size"] > 2000000) { 
-
-            echo "<p>File is too large.</p>"; 
-
+            $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>File is too large (max 2MB).</div>";
             $uploadOk = 0; 
-
         } 
-
-     
-
-        // Allow specific file formats 
-
+  
         if (!in_array($imageFileType, ['jpg', 'jpeg', 'png', 'gif'])) { 
-
-            echo "<p>Only JPG, JPEG, PNG, and GIF files are allowed.</p>"; 
-
+            $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Only JPG, JPEG, PNG, and GIF files are allowed.</div>";
             $uploadOk = 0; 
-
         } 
-
-     
-
-        // Attempt to upload the file 
-
+  
         if ($uploadOk) { 
-
             try { 
-
-                // Fetch the current profile picture URL from the database 
-
                 $stmt = $db->prepare("SELECT pic_url FROM profile_pic WHERE user_id = ? LIMIT 1"); 
-
                 $stmt->bind_param("i", $user_id); 
-
                 $stmt->execute(); 
-
                 $stmt->bind_result($current_pic_url); 
-
                 if ($stmt->fetch() && !empty($current_pic_url)) { 
-
                     $current_pic_absolute_path = $_SERVER['DOCUMENT_ROOT'] . $current_pic_url; 
-
-     
-
-                    // Delete the current profile picture file from the server 
-
+  
                     if (file_exists($current_pic_absolute_path)) { 
-
-                        unlink($current_pic_absolute_path); // Delete the file 
-
+                        unlink($current_pic_absolute_path); 
                     } 
-
                 } 
-
                 $stmt->close(); 
-
-     
-
-                // Delete the existing database record first 
-
+  
                 $stmt = $db->prepare("DELETE FROM profile_pic WHERE user_id = ?"); 
-
                 $stmt->bind_param("i", $user_id); 
-
                 $stmt->execute(); 
-
                 $stmt->close(); 
-
-     
-
-                // Move the new uploaded file to the target directory 
-
+  
                 $absolute_path = $_SERVER['DOCUMENT_ROOT'] . $target_file; 
-
                 if (move_uploaded_file($_FILES["profile_pic"]["tmp_name"], $absolute_path)) { 
-
-                    // Save the new file path in the database (store relative path) 
-
                     $relative_path = str_replace($_SERVER['DOCUMENT_ROOT'], '', $absolute_path); 
-
-     
-
-                    // Insert the new profile picture into the database 
-
+  
                     $stmt = $db->prepare("INSERT INTO profile_pic (user_id, pic_url) VALUES (?, ?)"); 
-
                     $stmt->bind_param("is", $user_id, $relative_path); 
-
                     if ($stmt->execute()) { 
-
-                        header("Location: " . $_SERVER['PHP_SELF']); // Refresh the page to show the new picture 
-
+                        header("Location: " . $_SERVER['PHP_SELF']); 
                         exit(); 
-
                     } else { 
-
-                        echo "<p>Error saving profile picture to database.</p>"; 
-
+                        $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error saving profile picture.</div>";
                     } 
-
                     $stmt->close(); 
-
                 } else { 
-
-                    echo "<p>Error uploading your file.</p>"; 
-
+                    $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error uploading your file.</div>";
                 } 
-
             } catch (Exception $e) { 
-
-                echo "Error: " . $e->getMessage(); 
-
+                $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error: " . $e->getMessage() . "</div>";
             } 
-
         } 
-
     } 
-
-     
-
-     
-
- 
-
-    // Handle Change Password without hashing 
-
+  
+    // Handle Change Password
     if (isset($_POST['change_password'])) { 
-
         $new_password = $_POST['new_password']; 
-
          
-
         try { 
-
-            // Update password directly without hashing as per request 
-
             $stmt = $db->prepare("UPDATE for_user_registration_tbl SET password = ? WHERE user_id = ?"); 
-
             $stmt->bind_param("si", $new_password, $user_id);  
-
             if ($stmt->execute()) { 
-
-                // Set success message for UI display 
-
-                $message .= "<div class='alert success'>Password updated successfully.</div>"; 
-
+                $message = "<div class='bg-emerald-50 text-emerald-700 px-4 py-3 rounded-xl mb-6'>Password updated successfully.</div>";
             } else { 
-
-                echo "<p>Error updating password.</p>"; 
-
+                $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error updating password.</div>";
             } 
-
             $stmt->close(); 
-
         } catch (Exception $e) { 
-
-            echo "Error: " . $e->getMessage(); 
-
+            $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error: " . $e->getMessage() . "</div>";
         } 
-
     } 
-
- 
 
     // Handle Change Username 
-
     if (isset($_POST['change_username'])) { 
-
         try { 
-
             $new_username = $_POST['new_username']; 
-
-            // Update username in database 
-
             $stmt = $db->prepare("UPDATE for_user_registration_tbl SET user_name = ? WHERE user_id = ?"); 
-
             $stmt->bind_param("si", $new_username, $user_id); 
-
             if ($stmt->execute()) { 
-
-                // Set success message for UI display 
-
-                $message .= "<div class='alert success'>Username updated successfully.</div>"; 
-
-                header("Location: " . $_SERVER['PHP_SELF']); // Refresh to show updated username 
-
+                header("Location: " . $_SERVER['PHP_SELF']); 
                 exit(); 
-
             } else { 
-
-                echo "<p>Error updating username.</p>"; 
-
+                $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error updating username.</div>";
             } 
-
             $stmt->close(); 
-
         } catch (Exception $e) { 
-
-            echo "Error: " . $e->getMessage(); 
-
+            $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error: " . $e->getMessage() . "</div>";
         } 
-
     } 
 
- 
-
     // Handle Delete Profile Picture 
-
     if (isset($_POST['delete_profile_picture'])) { 
-
         try { 
-
-            // Delete old profile picture from database 
-
             $stmt = $db->prepare("DELETE FROM profile_pic WHERE user_id = ?"); 
-
             $stmt->bind_param("i", $user_id); 
-
              
-
            if ($stmt->execute()) {  
-
                header("Location: " . $_SERVER['PHP_SELF']);  
-
                exit();  
-
            } else {  
-
-               echo "<p>Error deleting profile picture.</p>";  
-
+               $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error deleting profile picture.</div>";
            }  
-
            $stmt->close();  
-
-       } catch (Exception) {  
-
-           echo "Error deleting profile picture: " . $e->getMessage();  
-
+       } catch (Exception $e) {  
+           $message = "<div class='bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-6'>Error deleting profile picture.</div>";
        }  
-
    }  
 
 } else {  
-
    echo "User is not logged in.";  
-
    exit();  
-
 } 
 
-    // Retrieve user details including profile picture, first name, last name, username, and passenger type 
-
-    
-
-// Close the database connection  
-
 $db->close();  
-
 ?> 
 
 <!DOCTYPE html> 
-
 <html lang="en"> 
-
 <head> 
-
-  <title>Settings</title> 
-
-  <meta charset="utf-8"> 
-
-  <meta name="viewport" content="width=device-width, initial-scale=1"> 
-
-  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css"> 
-
-  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script> 
-
-  <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/js/bootstrap.min.js"></script> 
-
-    <!-- Link to external CSS --> 
-
-    <link rel="stylesheet" href="settings_css.css"> 
-
-    <script src="darkmode.js"></script> 
-
+    <meta charset="UTF-8"> 
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"> 
+    <title>Tamsakay | Settings</title> 
+    <link rel="icon" type="image/x-icon" href="/Tamsakay/Tamsakay Logo.png">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
         body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f4;
-            margin: 0;
-            padding: 0;
-            text-align: center;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
         }
- 
-        header {
-            background-color: #05683B;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 15px;
+        
+        .btn-primary {
+            transition: all 0.25s ease;
         }
- 
-        .logo {
-            width: 50px;
-            margin-right: 15px;
+        
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 16px -4px rgba(4, 120, 87, 0.3);
         }
- 
-        header h1 {
-            color: white;
-            font-size: 24px;
-            margin: 0;
-        }
- 
-        /* Centering the Forgot Password box */
-        .container {
-            background-color: white;
-            margin: 100px auto; /* Center the container with some space from the top */
-            border-radius: 8px;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-            width: 90%;
-            max-width: 500px;
-            padding: 20px;
-            transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out; /* Hover animation */
-        }
- 
-        /* Hover effect */
-        .container:hover {
-            transform: scale(1.02); /* Slightly enlarge */
-            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.2); /* Stronger shadow */
-        }
- 
-        h2 {
-            font-size: 22px;
-            margin-bottom: 15px;
-            color: black;
-        }
- 
-        p {
-            font-size: 14px;
-            color: #333;
-            margin-bottom: 20px;
-        }
- 
-        form {
-            margin-top: 20px;
-        }
- 
-        label {
-            font-weight: bold;
-            display: block;
-            text-align: left;
-            margin: 10px 0 5px;
-        }
- 
-        input[type="email"],
-        input[type="text"],
-        input[type="password"] {
-            width: calc(100% - 20px); /* Adjusted for padding */
-            padding: 10px;
-            margin-bottom: 15px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
- 
-        button {
-            display: block;
-            width: calc(100% - 20px); /* Adjusted for padding */
-            padding: 10px;
-            border: none;
-            border-radius: 4px;
-            background-color: #05683B;
-            color: white;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background-color 0.3s ease-in-out, transform 0.2s ease-in-out; /* Smooth animation */
-        }
- 
-        button:hover {
-            background-color: #FFBF00;
-            transform: scale(1.02); /* Slightly enlarge */
-        }
- 
-        .divider {
-            margin: 30px 0;
-            border-top: none;
-            border-top-width: thin;
-        }
- 
-        /* Footer Styling */
-        footer {
-            background-color: #FFFFFF;
-            color: white;
-            text-align: center;
-            padding: 15px;
-            position: absolute;
-            bottom: 0;
+        
+        /* Modal styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 50;
+            left: 0;
+            top: 0;
             width: 100%;
-            font-size: 14px;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
         }
- 
-        footer a {
-            color: white;
-            text-decoration: none;
+        
+        .modal-content {
+            background: white;
+            margin: 10% auto;
+            padding: 2rem;
+            border-radius: 1rem;
+            width: 90%;
+            max-width: 420px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            animation: slideIn 0.3s ease;
         }
- 
-        footer a:hover {
-            text-decoration: underline;
-        }
- 
-        /* Media Queries for Responsiveness */
-        @media (max-width: 600px) {
-            header h1 {
-                font-size: 20px; /* Smaller heading on small screens */
-            }
-            .container {
-                padding-left: 10px;
-                padding-right: 10px;
-            }
-            h2 {
-                font-size: 18px;
-            }
-            p, label, button {
-                font-size: 14px;
-            }
+        
+        @keyframes slideIn {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
         }
     </style>
-
 </head> 
-
-<body> 
-
-<!-- <header> 
-
-        <h1>Tamsakay Shuttle Service</h1> 
-
-    </header>  -->
-
-   <div class="container"> 
-
-       <h2>Settings</h2> 
-
- 
-
-       <!-- Display any messages --> 
-
-       <?= isset($message) ? htmlspecialchars($message) : ''; ?> 
-
- 
-
-       <div class="card-body"> 
-
-           <div class="row gx-md-8 gx-xl-12 gy-10"> 
-
-               <div class="col-lg-6">    
-
-                   <div class="profile-section"> 
-
-                       <img src="<?= htmlspecialchars($profile_pic_url); ?>" class="profile-picture"  
-
-                           onerror="this.onerror=null; this.src='/Tamsakay/View/User/settings/pfp/tamtam.jpg';"  
-
-                           alt="Profile Picture"> 
-
-                       <!-- Display user information --> 
-
-<div class="user-info"> 
-    
-     <p>@<?= htmlspecialchars($username) ?></p> 
-     <h2><?= htmlspecialchars($first_name) ?> <?= htmlspecialchars($last_name) ?></h2>        
-     <p>Passenger Type: <strong><?= htmlspecialchars($passenger_type) ?></strong></p> 
-      
-
-  
-
-</div> 
-
- 
-
- 
-
-                       <!-- Profile Picture Buttons --> 
-
-                       <form action="" method="POST" enctype="multipart/form-data" class="upload-form"> 
-
-                           <input type="file" name="profile_pic" accept="image/*" required> 
-
-                           <button type="submit" style="background-color: #2973B2;">Upload</button> 
-
-                            
-
-                       </form> 
-
-                       <form action="" method="POST" enctype="multipart/form-data" class="upload-form"> 
-
-                       <button type="submit" name="delete_profile_picture" style = "background-color:rgb(177, 46, 37);">Delete Profile Picture</button> 
-
-                       </form> 
-
-                   </div> 
-
-               </div> 
-
- 
-
-               <!-- /column --> 
-
-               <div class="col-lg-6"> 
-
-                   <h3 class="display-5 mb-7">Account Management</h3> 
-
-                   <!-- Button to Open Change Password Modal --> 
-
-                   <button id="openPasswordModal">Change Password</button> 
-
- 
-
-                   <!-- Change Password Modal --> 
-
-                   <div id="passwordModal" class="modal"> 
-
-                       <div class="modal-content"> 
-
-                           <span class="close">&times;</span> 
-
-                           <h3>Change Password</h3> 
-
-                           <form action="" method="POST"> 
-
-                               <input type="password" name="new_password" placeholder="New Password" required> 
-
-                               <input type="password" name="confirm_password" placeholder="Confirm Password" required> 
-
-                               <button type="submit" name="change_password">Change Password</button> 
-
-                           </form> 
-
-                       </div> 
-
-                   </div> 
-
- 
-
-                   <!-- Change Username Section --> 
-
-                   <!-- Button to open the modal --> 
-
-                   <button id="openModalBtn">Change Username</button> 
-
- 
-
-                   <!-- The Modal --> 
-
-                   <div id="changeUsernameModal" class="modal"> 
-
-                       <div class="modal-content"> 
-
-                           <span class="close" id="closeModalBtn">&times;</span> 
-
-                           <h3>Change Username</h3> 
-
-                           <form action="" method="POST"> 
-
-                               <input type="text" name="new_username" placeholder="New Username" required> 
-
-                               <button type="submit" name="change_username">Change Username</button> 
-
-                           </form> 
-
-                       </div> 
-
-                   </div> 
-
- 
-
-                   <!-- Back and Logout Buttons --> 
-
-                   <div class="dark-mode-toggle"> 
-
-                       <h3>Directory</h3> 
-
-                   </div> 
-
-                   <div class="back-button"> 
-
-                       <a href="/Tamsakay/View/User/dashboard_user.php"><button style="background-color: coral; color:#ddd;">Back to Home</button></a> 
-
-                       <a href="/Tamsakay/View/User/logout.php"><button>Logout</button></a> 
-
-                   </div> 
-
-               </div> 
-
-               <!-- /column --> 
-
-           </div> 
-
-           <!-- /.row --> 
-
-       </div> 
-
-       <!--/.card-body --> 
-
-   </div> 
-
-   <!-- JavaScript for Modals --> 
-
-   <script> 
-
-    // Get the modal elements 
-
-    var changeUsernameModal = document.getElementById("changeUsernameModal"); 
-
-    var passwordModal = document.getElementById("passwordModal"); 
-
- 
-
-    // Get the buttons that open the modals 
-
-    var openUsernameBtn = document.getElementById("openModalBtn"); 
-
-    var openPasswordBtn = document.getElementById("openPasswordModal"); 
-
- 
-
-    // Get the close elements 
-
-    var closeUsernameSpan = document.getElementById("closeModalBtn"); 
-
-    var closePasswordSpan = document.getElementsByClassName("close")[0]; 
-
- 
-
-    // When the user clicks on the button, open the modal  
-
-    openUsernameBtn.onclick = function() { 
-
-        changeUsernameModal.style.display = "block"; 
-
-    } 
-
- 
-
-    openPasswordBtn.onclick = function() { 
-
-        passwordModal.style.display = "block"; 
-
-    } 
-
- 
-
-    // When the user clicks on the close (x), close the modal 
-
-    closeUsernameSpan.onclick = function() { 
-
-        changeUsernameModal.style.display = "none"; 
-
-    } 
-
- 
-
-    closePasswordSpan.onclick = function() { 
-
-        passwordModal.style.display = "none"; 
-
-    } 
-
- 
-
-    // When the user clicks anywhere outside of the modal, close it 
-
-    window.onclick = function(event) { 
-
-        if (event.target == changeUsernameModal) { 
-
-            changeUsernameModal.style.display = "none"; 
-
-        } else if (event.target == passwordModal) { 
-
-            passwordModal.style.display = "none"; 
-
-        } 
-
-    } 
-
-   </script> 
-
- 
+<body class="bg-gray-50 text-gray-800 antialiased min-h-screen"> 
+
+    <!-- ===== NAVBAR ===== -->
+    <nav class="bg-white shadow-sm sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                
+                <div class="flex items-center gap-3">
+                    <img src="/Tamsakay/Tamsakay Logo.png" alt="Tamsakay" class="h-10 w-10 object-contain">
+                    <span class="text-xl font-bold text-emerald-800 tracking-tight">Tamsakay</span>
+                </div>
+
+                <div class="hidden md:flex items-center gap-6">
+                    <a href="/Tamsakay/View/User/dashboard_user.php" class="text-sm font-medium text-gray-600 hover:text-emerald-700">Dashboard</a>
+                    <a href="settings_user.php" class="text-sm font-medium text-emerald-700">Settings</a>
+                    <a href="/Tamsakay/View/User/logout.php" class="text-sm font-medium text-red-600 hover:text-red-700">Logout</a>
+                </div>
+
+                <!-- Mobile Menu Button -->
+                <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Mobile Menu -->
+            <div id="mobile-menu" class="hidden md:hidden pb-4">
+                <div class="flex flex-col gap-2 pt-2">
+                    <a href="/Tamsakay/View/User/dashboard_user.php" class="px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Dashboard</a>
+                    <a href="settings_user.php" class="px-3 py-2 rounded-lg text-sm font-medium text-emerald-700 bg-emerald-50">Settings</a>
+                    <a href="/Tamsakay/View/User/logout.php" class="px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50">Logout</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- ===== MAIN CONTENT ===== -->
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+
+        <div class="mb-8">
+            <h1 class="text-3xl font-extrabold text-gray-900">Settings</h1>
+            <p class="mt-1 text-gray-600">Manage your profile and account preferences</p>
+        </div>
+
+        <!-- Success / Error Messages -->
+        <?php if (!empty($message)) echo $message; ?>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- ===== LEFT: PROFILE CARD ===== -->
+            <div class="lg:col-span-1">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 text-center">
+                    
+                    <!-- Profile Picture -->
+                    <div class="relative inline-block">
+                        <img 
+                            src="<?= htmlspecialchars($profile_pic_url); ?>" 
+                            onerror="this.onerror=null; this.src='/Tamsakay/View/User/settings/pfp/tamtam.png';"  
+                            alt="Profile Picture"
+                            class="w-32 h-32 rounded-full object-cover mx-auto border-4 border-emerald-100 shadow-md"
+                        >
+                    </div>
+
+                    <!-- User Info -->
+                    <div class="mt-5">
+                        <p class="text-sm text-emerald-600 font-medium">@<?= htmlspecialchars($username) ?></p>
+                        <h2 class="text-xl font-bold text-gray-900 mt-1">
+                            <?= htmlspecialchars($first_name) ?> <?= htmlspecialchars($last_name) ?>
+                        </h2>
+                        <p class="mt-2 text-sm text-gray-500">
+                            Passenger Type: 
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 ml-1">
+                                <?= htmlspecialchars($passenger_type) ?>
+                            </span>
+                        </p>
+                    </div>
+
+                    <!-- Upload Form -->
+                    <form action="" method="POST" enctype="multipart/form-data" class="mt-6 space-y-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1 text-left">Change Profile Picture</label>
+                            <input 
+                                type="file" 
+                                name="profile_pic" 
+                                accept="image/*" 
+                                required
+                                class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                            >
+                        </div>
+                        <button type="submit" class="btn-primary w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl">
+                            Upload New Picture
+                        </button>
+                    </form>
+
+                    <!-- Delete Picture -->
+                    <form action="" method="POST" class="mt-3">
+                        <button 
+                            type="submit" 
+                            name="delete_profile_picture" 
+                            class="w-full py-2.5 bg-red-50 hover:bg-red-100 text-red-600 font-semibold rounded-xl border border-red-200 transition"
+                            onclick="return confirm('Are you sure you want to delete your profile picture?')"
+                        >
+                            Delete Profile Picture
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ===== RIGHT: ACCOUNT MANAGEMENT ===== -->
+            <div class="lg:col-span-2 space-y-6">
+
+                <!-- Account Actions Card -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-6">Account Management</h3>
+
+                    <div class="space-y-4">
+                        <!-- Change Password Button -->
+                        <button 
+                            id="openPasswordModal"
+                            class="btn-primary w-full sm:w-auto px-6 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl"
+                        >
+                            Change Password
+                        </button>
+
+                        <!-- Change Username Button -->
+                        <button 
+                            id="openModalBtn"
+                            class="btn-primary w-full sm:w-auto px-6 py-3 bg-white hover:bg-gray-50 text-emerald-800 font-semibold rounded-xl border-2 border-emerald-600 ml-0 sm:ml-3"
+                        >
+                            Change Username
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Navigation Card -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-5">Navigation</h3>
+                    
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <a href="/Tamsakay/View/User/dashboard_user.php" 
+                           class="btn-primary flex-1 text-center px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl">
+                            ← Back to Dashboard
+                        </a>
+                        
+                        <a href="/Tamsakay/View/User/logout.php" 
+                           class="flex-1 text-center px-6 py-3 bg-red-50 hover:bg-red-100 text-red-600 font-semibold rounded-xl border border-red-200 transition">
+                            Logout
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- ===== FOOTER ===== -->
+    <footer class="bg-emerald-900 text-white mt-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <p class="text-center text-sm font-medium">
+                &copy; 2024 Tamsakay. All rights reserved.
+            </p>
+        </div>
+    </footer>
+
+    <!-- ===== CHANGE PASSWORD MODAL ===== -->
+    <div id="passwordModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-5">
+                <h3 class="text-xl font-bold text-gray-900">Change Password</h3>
+                <span class="close text-2xl text-gray-400 hover:text-gray-600 cursor-pointer">&times;</span>
+            </div>
+            
+            <form action="" method="POST" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">New Password</label>
+                    <input 
+                        type="password" 
+                        name="new_password" 
+                        required
+                        class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                        placeholder="Enter new password"
+                    >
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
+                    <input 
+                        type="password" 
+                        name="confirm_password" 
+                        required
+                        class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                        placeholder="Confirm new password"
+                    >
+                </div>
+                <button 
+                    type="submit" 
+                    name="change_password"
+                    class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl transition"
+                >
+                    Update Password
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== CHANGE USERNAME MODAL ===== -->
+    <div id="changeUsernameModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-5">
+                <h3 class="text-xl font-bold text-gray-900">Change Username</h3>
+                <span class="close" id="closeModalBtn" class="text-2xl text-gray-400 hover:text-gray-600 cursor-pointer">&times;</span>
+            </div>
+            
+            <form action="" method="POST" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">New Username</label>
+                    <input 
+                        type="text" 
+                        name="new_username" 
+                        required
+                        class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                        placeholder="Enter new username"
+                    >
+                </div>
+                <button 
+                    type="submit" 
+                    name="change_username"
+                    class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl transition"
+                >
+                    Update Username
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== SCRIPTS ===== -->
+    <script>
+        // Mobile menu toggle
+        const mobileBtn = document.getElementById('mobile-menu-btn');
+        const mobileMenu = document.getElementById('mobile-menu');
+        mobileBtn.addEventListener('click', () => {
+            mobileMenu.classList.toggle('hidden');
+        });
+
+        // Modal elements
+        const changeUsernameModal = document.getElementById("changeUsernameModal");
+        const passwordModal = document.getElementById("passwordModal");
+        const openUsernameBtn = document.getElementById("openModalBtn");
+        const openPasswordBtn = document.getElementById("openPasswordModal");
+        const closeUsernameSpan = document.getElementById("closeModalBtn");
+        const closePasswordSpan = document.getElementsByClassName("close")[0];
+
+        // Open modals
+        openUsernameBtn.onclick = function() {
+            changeUsernameModal.style.display = "block";
+        }
+        openPasswordBtn.onclick = function() {
+            passwordModal.style.display = "block";
+        }
+
+        // Close modals
+        closeUsernameSpan.onclick = function() {
+            changeUsernameModal.style.display = "none";
+        }
+        closePasswordSpan.onclick = function() {
+            passwordModal.style.display = "none";
+        }
+
+        // Close when clicking outside
+        window.onclick = function(event) {
+            if (event.target == changeUsernameModal) {
+                changeUsernameModal.style.display = "none";
+            } else if (event.target == passwordModal) {
+                passwordModal.style.display = "none";
+            }
+        }
+    </script>
 
 </body> 
-
-</html> 
+</html>
